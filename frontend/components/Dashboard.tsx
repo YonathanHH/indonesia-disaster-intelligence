@@ -40,6 +40,7 @@ export default function Dashboard() {
   const [layers, setLayers] = useState<OverlayLayer[]>([]);
   const [showVolcanoes, setShowVolcanoes] = useState(true);
   const [showPlates, setShowPlates] = useState(false);
+  const [globe, setGlobe] = useState(false);
   const [volcanoes, setVolcanoes] = useState<VolcanoFeature[] | null>(null);
   const [plates, setPlates] = useState<{ type: string; features: unknown[] } | null>(null);
   const [briefingOpen, setBriefingOpen] = useState(false);
@@ -481,6 +482,17 @@ export default function Dashboard() {
             <div className="map-layers">
               <label
                 className="layerchk"
+                title="Bend the map into a 3D globe when zoomed out; it flattens again as you zoom in"
+              >
+                <input
+                  type="checkbox"
+                  checked={globe}
+                  onChange={(e) => setGlobe(e.target.checked)}
+                />
+                Globe
+              </label>
+              <label
+                className="layerchk"
                 title="Connect earthquake sequences to their mainshock"
               >
                 <input
@@ -530,6 +542,7 @@ export default function Dashboard() {
             sequences={visibleSequences}
             showSequences={showSequences}
             growingIds={growingIds}
+            globe={globe}
           />
         </div>
 

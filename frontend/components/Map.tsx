@@ -46,6 +46,17 @@ function zoomScale(z: number): number {
   return Math.min(1.8, Math.max(0.65, Math.round(s * 100) / 100));
 }
 
+/** Globe and flat are two projections of the same map: switching keeps every
+ *  layer, marker, popup and camera. setProjection throws until the style is
+ *  loaded, so callers only invoke this once a style is actually there. */
+function applyProjection(map: maplibregl.Map, globe: boolean) {
+  try {
+    map.setProjection({ type: globe ? "globe" : "mercator" });
+  } catch {
+    /* style still loading — the style.load handler re-applies */
+  }
+}
+
 /** One event marker: filled severity color + dark stroke; shape encodes type
  *  (circle = quake, diamond = severe weather, ringed circle = tsunami);
  *  size encodes magnitude for quakes. */
@@ -89,6 +100,7 @@ export default function Map({
   sequences,
   showSequences,
   growingIds,
+  globe,
 }: {
   events: BMKGEvent[];
   selectedId: string | null;
@@ -102,6 +114,7 @@ export default function Map({
   sequences: ClusterSequence[];
   showSequences: boolean;
   growingIds: string[];
+  globe: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -110,8 +123,11 @@ export default function Map({
   const volcanoMarkers = useRef<maplibregl.Marker[]>([]);
   const onSelectRef = useRef(onSelect);
   const onHoverRef = useRef(onHover);
+  // read inside map callbacks (style.load) without re-binding them per render
+  const globeRef = useRef(globe);
   onSelectRef.current = onSelect;
   onHoverRef.current = onHover;
+  globeRef.current = globe;
 
   // init
   useEffect(() => {
@@ -123,6 +139,9 @@ export default function Map({
       zoom: 4.2,
       attributionControl: { compact: true },
     });
+    // the projection is a runtime switch, re-applied on every style load —
+    // including the fallback style below, which arrives as a fresh style
+    map.on("style.load", () => applyProjection(map, globeRef.current));
     // keep the console usable offline / when CARTO is blocked
     map.on("error", () => {
       try {
@@ -133,7 +152,8 @@ export default function Map({
         /* keep current style */
       }
     });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    // compass kept for the globe: a rotated earth needs a reset-north control
+    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-right");
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
     const cityMarks: { el: HTMLElement; lngLat: [number, number] }[] = [];
     for (const c of CITIES) {
@@ -231,6 +251,18 @@ export default function Map({
     markers.current.push(mk);
     markerEls.current.set(e.id, el);
   }
+
+  // projection switch: a globe only reads as a globe from far enough out, so
+  // pulling the camera back is part of the toggle, not a manual second step
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (!map.isStyleLoaded()) return; // the style.load handler applies globeRef
+    applyProjection(map, globe);
+    if (globe && map.getZoom() > 2.6) {
+      map.easeTo({ zoom: 2.2, duration: 900, essential: true });
+    }
+  }, [globe]);
 
   // fly to selected
   useEffect(() => {
